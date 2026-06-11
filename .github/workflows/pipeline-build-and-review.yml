@@ -1,0 +1,60 @@
+name: Pipeline · Build & Review
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+env:
+  AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT || 'https://accelerator-foundary.cognitiveservices.azure.com/' }}
+  AZURE_OPENAI_DEPLOYMENT: ${{ vars.AZURE_OPENAI_DEPLOYMENT || 'gpt-5.4' }}
+  AZURE_OPENAI_API_VERSION: ${{ vars.AZURE_OPENAI_API_VERSION || '2024-10-21' }}
+  AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+
+jobs:
+  build-and-review:
+    if: github.event.label.name == 'spec-approved'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install -r pipeline/requirements.txt
+
+      - name: Implement the approved spec and open a PR
+        id: implement
+        run: python pipeline/pipeline.py implement
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PIPELINE_GH_TOKEN: ${{ secrets.PIPELINE_GH_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+
+      - name: Generate tests
+        run: python pipeline/pipeline.py gen-tests
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PIPELINE_GH_TOKEN: ${{ secrets.PIPELINE_GH_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+
+      - name: Review the tests
+        run: python pipeline/pipeline.py review-tests
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PIPELINE_GH_TOKEN: ${{ secrets.PIPELINE_GH_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+
+      - name: Code review the diff
+        run: python pipeline/pipeline.py code-review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PIPELINE_GH_TOKEN: ${{ secrets.PIPELINE_GH_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
